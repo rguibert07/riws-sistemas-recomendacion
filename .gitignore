@@ -1,0 +1,7 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+data/*.zip
+data/ml-latest-small/
+.DS_Store
