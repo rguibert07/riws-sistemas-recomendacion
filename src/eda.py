@@ -7,6 +7,7 @@ import zipfile
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from pathlib import Path
 
 
 def fijar_semilla(seed: int = 42) -> int:
@@ -40,6 +41,18 @@ def cargar_y_limpiar_datos(
                 nested_csv_path = os.path.join(data_dir, "ml-latest-small", "ml-latest-small", "ratings.csv")
                 if os.path.exists(nested_csv_path):
                     csv_path = nested_csv_path
+
+    if not os.path.exists(csv_path):
+          raise FileNotFoundError(
+            "No se encontró ratings.csv en la ruta esperada: "
+            f"{os.path.abspath(csv_path)}"
+        )
+    
+    print(
+        f"[Paso 2] Cargando dataset local desde: "
+        f"{os.path.abspath(csv_path)}"
+    )
+    
 
     df = pd.read_csv(csv_path)
 
@@ -194,7 +207,10 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
 def ejecutar_bloque_eda(seed: int = 42, mostrar_graficas: bool = True) -> pd.DataFrame:
     """Ejecuta de forma secuencial todos los steps y devuelve el DataFrame filtrado."""
     fijar_semilla(seed)
-    df_raw = cargar_y_limpiar_datos()
+    df_raw = cargar_y_limpiar_datos(
+        data_dir="."
+    )
+    
     df_filtrado = filtrar_dataset(df_raw, min_ratings_item=5, min_ratings_user=15)
     generar_graficas_exploratorias(df_filtrado, mostrar=mostrar_graficas)
     return df_filtrado

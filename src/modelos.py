@@ -1,4 +1,5 @@
 import copy
+import os
 import random 
 from collections import defaultdict
 
@@ -472,6 +473,20 @@ def ejecutar_modelos(
         mejores_parametros,
     )
 
+    resultados_recomendacion = evaluar_recomendacion(
+    dataset,
+    folds_externos,
+    mejores_parametros,
+    valores_k=(1, 2, 5, 10),
+    threshold=4.0,
+    )
+
+    graficar_precision_recall(
+    resultados_recomendacion,
+    valores_k=(1, 2, 5, 10),
+    ruta_salida="figures/precision_recall.png",
+    )
+
     return {
         "dataset": dataset,
 
@@ -488,4 +503,256 @@ def ejecutar_modelos(
 
         "resultados_mae":
             resultados_mae,
+
+        "resultados_recomendacion":
+            resultados_recomendacion,
     }
+# 7. Apartado 8: Precision@K y Recall@K
+
+def precision_recall_at_k(
+    predictions,
+    k=10,
+    threshold=4.0,
+):
+    """
+    Calcula Precision@K y Recall@K para cada usuario
+    y devuelve el promedio entre todos los usuarios.
+    """
+
+    predicciones_por_usuario = defaultdict(list)
+
+    for uid, iid, true_r, est, _details in predictions:
+        predicciones_por_usuario[uid].append(
+            (est, true_r)
+        )
+
+    precisiones = {}
+    recalls = {}
+
+    for uid, valoraciones in (
+        predicciones_por_usuario.items()
+    ):
+        # Ordenamos las películas por valoración estimada,
+        # de mayor a menor.
+        valoraciones.sort(
+            key=lambda elemento: elemento[0],
+            reverse=True,
+        )
+
+        # Número total de elementos relevantes del usuario.
+        numero_relevantes = sum(
+            true_r >= threshold
+            for est, true_r in valoraciones
+        )
+
+        # Seleccionamos las primeras K estimaciones.
+        top_k = valoraciones[:k]
+
+        # Número de elementos recomendados dentro del Top-K.
+        numero_recomendados = sum(
+            est >= threshold
+            for est, true_r in top_k
+        )
+
+        # Elementos que son recomendados y relevantes.
+        relevantes_recomendados = sum(
+            (est >= threshold)
+            and (true_r >= threshold)
+            for est, true_r in top_k
+        )
+
+        precisiones[uid] = (
+            relevantes_recomendados
+            / numero_recomendados
+            if numero_recomendados > 0
+            else 0.0
+        )
+
+        recalls[uid] = (
+            relevantes_recomendados
+            / numero_relevantes
+            if numero_relevantes > 0
+            else 0.0
+        )
+
+    precision_media = np.mean(
+        list(precisiones.values())
+    )
+
+    recall_medio = np.mean(
+        list(recalls.values())
+    )
+
+    return precision_media, recall_medio
+
+
+def evaluar_recomendacion(
+    dataset,
+    folds_externos,
+    mejores_parametros,
+    valores_k=(1, 2, 5, 10),
+    threshold=4.0,
+):
+    nombres_modelos = [
+        "NormalPredictor",
+        "SVD",
+        "KNNBasic ajustado",
+        "KNNBasic coseno por defecto",
+    ]
+
+    resultados = {
+        nombre: {
+            k: {
+                "precision": [],
+                "recall": [],
+            }
+            for k in valores_k
+        }
+        for nombre in nombres_modelos
+    }
+
+    for numero_fold, (train_raw, test_raw) in enumerate(
+        folds_externos,
+        start=1,
+    ):
+        print(
+            f"\n=== PRECISION-RECALL: "
+            f"FOLD {numero_fold} ==="
+        )
+
+        train_dataset = copy.deepcopy(dataset)
+        train_dataset.raw_ratings = train_raw
+        trainset = train_dataset.build_full_trainset()
+
+        test_dataset = copy.deepcopy(dataset)
+        test_dataset.raw_ratings = test_raw
+        testset = test_dataset.construct_testset(
+            raw_testset=test_raw
+        )
+
+        modelos = crear_modelos(
+            mejores_parametros
+        )
+
+        for nombre, modelo in modelos.items():
+            modelo.fit(trainset)
+            predicciones = modelo.test(testset)
+
+            for k in valores_k:
+                precision, recall = (
+                    precision_recall_at_k(
+                        predicciones,
+                        k=k,
+                        threshold=threshold,
+                    )
+                )
+
+                resultados[nombre][k][
+                    "precision"
+                ].append(precision)
+
+                resultados[nombre][k][
+                    "recall"
+                ].append(recall)
+                print(
+                    f"{nombre}, K={k}: "
+                    f"Precision={precision:.6f}; "
+                    f"Recall={recall:.6f}"
+        )
+
+
+    resultados_medios = {}
+
+    print("\n=== PRECISION Y RECALL MEDIOS ===")
+
+    for nombre in nombres_modelos:
+        resultados_medios[nombre] = {}
+
+        print(f"\n{nombre}")
+
+        for k in valores_k:
+            precision_media = np.mean(
+                resultados[nombre][k]["precision"]
+            )
+
+            recall_medio = np.mean(
+                resultados[nombre][k]["recall"]
+            )
+
+            resultados_medios[nombre][k] = {
+                "precision": precision_media,
+                "recall": recall_medio,
+            }
+
+            print(
+                f"K={k}: "
+                f"Precision={precision_media:.6f}; "
+                f"Recall={recall_medio:.6f}"
+            )
+
+    return resultados_medios
+
+def graficar_precision_recall(
+    resultados_medios,
+    valores_k=(1, 2, 5, 10),
+    ruta_salida="figures/precision_recall.png",
+):
+    os.makedirs(
+        os.path.dirname(ruta_salida),
+        exist_ok=True,
+    )
+
+    plt.figure(figsize=(9, 7))
+
+    for nombre, resultados_modelo in (
+        resultados_medios.items()
+    ):
+        precisiones = [
+            resultados_modelo[k]["precision"]
+            for k in valores_k
+        ]
+
+        recalls = [
+            resultados_modelo[k]["recall"]
+            for k in valores_k
+        ]
+
+        plt.plot(
+            recalls,
+            precisiones,
+            marker="o",
+            linewidth=2,
+            label=nombre,
+        )
+
+        for k, recall, precision in zip(
+            valores_k,
+            recalls,
+            precisiones,
+        ):
+            plt.annotate(
+                f"K={k}",
+                (recall, precision),
+                textcoords="offset points",
+                xytext=(5, 5),
+                fontsize=8,
+            )
+
+    plt.xlabel("Recall")
+    plt.ylabel("Precision")
+    plt.title("Curvas Precision-Recall")
+    plt.grid(True, alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+
+    plt.savefig(
+        ruta_salida,
+        dpi=300,
+    )
+
+    plt.close()
+
+    print(
+        "\nGráfica guardada en:",
+        ruta_salida,
+    )
