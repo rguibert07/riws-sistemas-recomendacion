@@ -101,7 +101,8 @@ def set_my_folds(dataset, nfolds=5, shuffle=True):
 
     return folds
 
-#4. Apartado 7A. Busqueda de Hiperparámetros
+# 3. Apartado 7A: búsqueda de hiperparámetros
+
 def buscar_mejores_hiperparametros(
     dataset,
     folds_externos,
@@ -137,11 +138,11 @@ def buscar_mejores_hiperparametros(
             f"FOLD EXTERNO {numero_fold} ==="
         )
 
-        # Copiamos el Dataset original para no modificarlo.
+        # Copiamos el Dataset para no modificar el original.
         train_dataset = copy.deepcopy(dataset)
 
-        # La búsqueda interna solo puede ver el entrenamiento
-        # del fold externo actual.
+        # La búsqueda interna solo utiliza el conjunto
+        # de entrenamiento del fold externo actual.
         train_dataset.raw_ratings = train_raw
 
         grid_search = GridSearchCV(
@@ -154,12 +155,12 @@ def buscar_mejores_hiperparametros(
 
         grid_search.fit(train_dataset)
 
+        # cv_results contiene el resultado obtenido
+        # por cada combinación de hiperparámetros.
         resultados_fold = pd.DataFrame(
             grid_search.cv_results
         )
 
-        # Identificamos a qué fold externo corresponde
-        # cada resultado interno.
         resultados_fold["fold_externo"] = numero_fold
 
         resultados_internos.append(
@@ -176,67 +177,74 @@ def buscar_mejores_hiperparametros(
             grid_search.best_params["mae"],
         )
 
-    # Reunimos los resultados de los cinco Grid Search.
+    # IMPORTANTE:
+    # Este bloque está fuera del bucle for porque primero
+    # necesitamos reunir los cinco Grid Search.
     resultados_completos = pd.concat(
         resultados_internos,
         ignore_index=True,
     )
 
-    # Agrupamos cada combinación de parámetros y calculamos
-    # su MAE medio a través de los cinco folds externos.
-    resumen_global = (
-        resultados_completos["sim_name"] = (
-            resultados_completos[
-                "param_sim_options"
+    # param_sim_options contiene diccionarios.
+    # Extraemos sus componentes para poder agruparlos.
+    resultados_completos["sim_name"] = (
+        resultados_completos[
+            "param_sim_options"
         ].apply(
             lambda opciones: opciones["name"]
+        )
     )
-)
 
     resultados_completos["sim_min_support"] = (
         resultados_completos[
             "param_sim_options"
-    ].apply(
-        lambda opciones: opciones["min_support"]
+        ].apply(
+            lambda opciones: opciones["min_support"]
+        )
     )
-)
-    )
-    resumen_global = (
-    resultados_completos
-    .groupby(
-        [
-            "param_k",
-            "param_min_k",
-            "sim_name",
-            "sim_min_support",
-        ],
-        as_index=False,
-    )["mean_test_mae"]
-    .mean()
-    .sort_values(
-        "mean_test_mae",
-        ascending=True,
-    )
-    .reset_index(drop=True)
-)
 
+    # Calculamos el MAE interno medio obtenido por cada
+    # configuración en los cinco folds externos.
+    resumen_global = (
+        resultados_completos
+        .groupby(
+            [
+                "param_k",
+                "param_min_k",
+                "sim_name",
+                "sim_min_support",
+            ],
+            as_index=False,
+        )["mean_test_mae"]
+        .mean()
+        .sort_values(
+            "mean_test_mae",
+            ascending=True,
+        )
+        .reset_index(drop=True)
+    )
+
+    # Como la tabla está ordenada de menor a mayor MAE,
+    # la primera fila contiene la mejor configuración.
     mejor_fila = resumen_global.iloc[0]
 
     mejores_parametros = {
-        "k": int(mejor_fila["param_k"]),
+        "k": int(
+            mejor_fila["param_k"]
+        ),
 
         "min_k": int(
             mejor_fila["param_min_k"]
-    ),
-
-    "sim_options": {
-        "name": mejor_fila["sim_name"],
-
-        "min_support": int(
-            mejor_fila["sim_min_support"]
         ),
-    },
-}
+
+        "sim_options": {
+            "name": mejor_fila["sim_name"],
+
+            "min_support": int(
+                mejor_fila["sim_min_support"]
+            ),
+        },
+    }
 
     mejor_mae_global = float(
         mejor_fila["mean_test_mae"]
@@ -259,19 +267,37 @@ def buscar_mejores_hiperparametros(
         mejor_mae_global,
         resumen_global,
     )
-    
 
-#5. Construccion de los cuatro modelos
-def crear_modelos(mejores_parametros):
+
+# 4. Construcción de los cuatro modelos
+
+def crear_modelos(
+    mejores_parametros,
+    semilla=42,
+):
+    """
+    Crea una instancia nueva de cada uno de los
+    cuatro modelos solicitados.
+    """
+
     return {
         "NormalPredictor": NormalPredictor(),
 
-        "SVD": SVD(),
+        "SVD": SVD(
+            random_state=semilla
+        ),
 
         "KNNBasic ajustado": KNNBasic(
             k=mejores_parametros["k"],
+
             min_k=mejores_parametros["min_k"],
-            sim_options=mejores_parametros["sim_options"].copy(),
+
+            sim_options=(
+                mejores_parametros[
+                    "sim_options"
+                ].copy()
+            ),
+
             verbose=False,
         ),
 
@@ -279,20 +305,19 @@ def crear_modelos(mejores_parametros):
             sim_options={
                 "name": "cosine"
             },
+
             verbose=False,
         ),
     }
 
-# 6. Apartado 7B. Evaluación con MAE
+# 5. Apartado 7B: evaluación con MAE
 
-def evaluar_mae(folds_externos, mejores_parametros):
-    """
-    Entrena y evalúa los cuatro modelos en los cinco folds externos.
-
-    Devuelve un diccionario con los valores MAE obtenidos
-    por cada modelo en cada fold.
-    """
-
+def evaluar_mae(
+    dataset,
+    folds_externos,
+    mejores_parametros,
+):
+    
     resultados_mae = {
         "NormalPredictor": [],
         "SVD": [],
@@ -300,54 +325,78 @@ def evaluar_mae(folds_externos, mejores_parametros):
         "KNNBasic coseno por defecto": [],
     }
 
-    for numero_fold, (trainset, testset) in enumerate(
+    for numero_fold, (train_raw, test_raw) in enumerate(
         folds_externos,
         start=1,
     ):
-        print(f"\n=== FOLD EXTERNO {numero_fold} ===")
+        print(
+            f"\n=== EVALUACIÓN EXTERNA: "
+            f"FOLD {numero_fold} ==="
+        )
 
-        # Se crean modelos nuevos para cada fold.
-        modelos = crear_modelos(mejores_parametros)
+        # Creamos un Dataset que solo contiene las valoraciones de entrenamiento.
+        train_dataset = copy.deepcopy(dataset)
+        train_dataset.raw_ratings = train_raw
+
+        # fit() necesita un Trainset de Surprise.
+        trainset = train_dataset.build_full_trainset()
+
+        # Creamos otro Dataset que solo contiene las valoraciones del test.
+        test_dataset = copy.deepcopy(dataset)
+        test_dataset.raw_ratings = test_raw
+
+        # test() necesita un Testset de Surprise.
+        testset = test_dataset.construct_testset(
+            raw_testset=test_raw
+        )
+
+        # Modelos nuevos en cada fold para evitar reutilizar el estado del fold anterior.
+        modelos = crear_modelos(
+            mejores_parametros
+        )
 
         for nombre, modelo in modelos.items():
-            # Entrenamiento con los datos del fold actual.
             modelo.fit(trainset)
 
-            # Predicción de las valoraciones reservadas para test.
             predicciones = modelo.test(testset)
 
-            # Cálculo del error absoluto medio.
             mae_fold = accuracy.mae(
                 predicciones,
                 verbose=False,
             )
 
-            # Guardamos el MAE para calcular luego la media.
-            resultados_mae[nombre].append(mae_fold)
-
-            print(
-                f"{nombre}: MAE = {mae_fold:.6f}"
+            resultados_mae[nombre].append(
+                mae_fold
             )
 
-    print("\n=== RESULTADOS MEDIOS DEL APARTADO 7B ===")
+            print(
+                f"{nombre}: "
+                f"MAE = {mae_fold:.6f}"
+            )
 
-    for nombre, valores_mae in resultados_mae.items():
-        mae_medio = np.mean(valores_mae)
-        desviacion = np.std(valores_mae)
+    # Este bloque está fuera de los dos bucles y se han evaluado los cinco folds.
+    
+    print("\n=== MAE MEDIO DE LOS 5 FOLDS ===")
+
+    for nombre, valores in resultados_mae.items():
+        media = np.mean(valores)
+        desviacion = np.std(valores)
 
         print(
             f"{nombre}: "
-            f"MAE medio = {mae_medio:.6f}; "
-            f"desviación = {desviacion:.6f}"
+            f"MAE medio={media:.6f}; "
+            f"desviación={desviacion:.6f}"
         )
 
     mejor_modelo = min(
         resultados_mae,
-        key=lambda nombre: np.mean(resultados_mae[nombre]),
+        key=lambda nombre: np.mean(
+            resultados_mae[nombre]
+        ),
     )
 
     print(
-        "\nMejor modelo para predicción:",
+        "\nMejor modelo en predicción:",
         mejor_modelo,
     )
 
@@ -357,3 +406,86 @@ def evaluar_mae(folds_externos, mejores_parametros):
     )
 
     return resultados_mae
+
+# 6. Función coordinadora de los apartados 7A y 7B
+
+def ejecutar_modelos(
+    df_filtrado,
+    semilla=42,
+):
+    """
+    Coordina la ejecución del apartado 7:
+
+    1. Fija las semillas.
+    2. Convierte el DataFrame a Dataset de Surprise.
+    3. Crea una única vez los cinco folds externos.
+    4. Realiza la búsqueda interna de hiperparámetros.
+    5. Evalúa los cuatro modelos mediante MAE.
+    """
+
+    print("\n===================================")
+    print("APARTADO 7: EVALUACIÓN DE MODELOS")
+    print("===================================")
+
+    # Reproducibilidad.
+    random.seed(semilla)
+    np.random.seed(semilla)
+
+    # Conversión del DataFrame filtrado.
+    dataset = crear_dataset_surprise(
+        df_filtrado
+    )
+
+    print(
+        "\nDataset de Surprise creado:",
+        len(dataset.raw_ratings),
+        "valoraciones",
+    )
+
+    # Esta es la ubicación correcta de la llamada.
+    # Los folds se crean una sola vez.
+    folds_externos = set_my_folds(
+        dataset,
+        nfolds=5,
+        shuffle=True,
+    )
+
+    print(
+        "\nNúmero de folds externos:",
+        len(folds_externos),
+    )
+
+    # Apartado 7A.
+    (
+        mejores_parametros,
+        mejor_mae_interno,
+        resumen_grid_search,
+    ) = buscar_mejores_hiperparametros(
+        dataset,
+        folds_externos,
+    )
+
+    # Apartado 7B.
+    resultados_mae = evaluar_mae(
+        dataset,
+        folds_externos,
+        mejores_parametros,
+    )
+
+    return {
+        "dataset": dataset,
+
+        "folds_externos": folds_externos,
+
+        "mejores_parametros":
+            mejores_parametros,
+
+        "mejor_mae_interno":
+            mejor_mae_interno,
+
+        "resumen_grid_search":
+            resumen_grid_search,
+
+        "resultados_mae":
+            resultados_mae,
+    }
