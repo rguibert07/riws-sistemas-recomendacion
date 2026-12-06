@@ -10,7 +10,7 @@ import pandas as pd
 
 
 def fijar_semilla(seed: int = 42) -> int:
-    """Paso 1: Define una semilla global para garantizar reproducibilidad."""
+    #Definir una semilla
     os.environ["PYTHONHASHSEED"] = str(seed)
     random.seed(seed)
     np.random.seed(seed)
@@ -22,10 +22,7 @@ def cargar_y_limpiar_datos(
     data_dir: str = "data",
     url: str = "https://files.grouplens.org/datasets/movielens/ml-latest-small.zip",
 ) -> pd.DataFrame:
-    """
-    Paso 2: Descarga (si es necesario) y carga ml-latest-small/ratings.csv en pandas.
-    Verifica rango [0.5, 5.0], valores NA y duplicados, y reporta métricas iniciales.
-    """
+    # Cargar y limpiar datos del dataset MovieLens ml-latest-small
     os.makedirs(data_dir, exist_ok=True)
     csv_path = os.path.join(data_dir, "ml-latest-small", "ratings.csv")
 
@@ -34,7 +31,7 @@ def cargar_y_limpiar_datos(
         if os.path.exists(nested_csv_path):
             csv_path = nested_csv_path
         else:
-            print(f"[Paso 2] Descargando dataset desde {url}...")
+            print(f"Descargando dataset desde {url}...")
             response = urllib.request.urlopen(url)
             with zipfile.ZipFile(io.BytesIO(response.read())) as zf:
                 zf.extractall(data_dir)
@@ -52,12 +49,12 @@ def cargar_y_limpiar_datos(
         print(f"  - Aviso: {len(fuera_rango)} puntuaciones fuera de [0.5, 5.0] eliminadas.")
         df = df[(df["rating"] >= 0.5) & (df["rating"] <= 5.0)]
 
-    # Comprobación y eliminación de valores vacíos (NA)
+    # Eliminación de valores vacíos (NA)
     n_na = int(df.isna().any(axis=1).sum())
     if n_na > 0:
         df = df.dropna().reset_index(drop=True)
 
-    # Comprobación y eliminación de muestras duplicadas (mismo usuario y mismo producto)
+    # Eliminación de muestras duplicadas (mismo usuario y mismo producto)
     n_dup = int(df.duplicated(subset=["userId", "movieId"]).sum())
     if n_dup > 0:
         df = df.drop_duplicates(subset=["userId", "movieId"]).reset_index(drop=True)
@@ -66,7 +63,7 @@ def cargar_y_limpiar_datos(
     n_productos = df["movieId"].nunique()
     n_puntuaciones = len(df)
 
-    print("\n--- [Paso 2] Exploración Inicial ---")
+    print("\n--- Exploración Inicial ---")
     print(f"Valores vacíos (NA) detectados y eliminados: {n_na}")
     print(f"Muestras duplicadas detectadas y eliminadas: {n_dup}")
     print(f"Rango de puntuaciones verificado: [{df['rating'].min()}, {df['rating'].max()}]")
@@ -78,14 +75,8 @@ def cargar_y_limpiar_datos(
 
 
 def filtrar_dataset(df: pd.DataFrame, min_ratings_item: int = 5, min_ratings_user: int = 15) -> pd.DataFrame:
-    """
-    Paso 3: Filtrado secuencial:
-      1) Eliminar productos con menos de 5 puntuaciones.
-      2) Sobre el dataset resultante, eliminar usuarios con menos de 15 puntuaciones.
-    """
-    print("\n--- [Paso 3] Filtrado Secuencial ---")
-
-    # 3.1. Eliminar productos con < 5 puntuaciones
+    print("\n--- Filtrado Secuencial ---")
+    # Eliminar productos con < 5 puntuaciones
     conteo_productos = df["movieId"].value_counts()
     productos_validos = conteo_productos[conteo_productos >= min_ratings_item].index
     df_items_filtrados = df[df["movieId"].isin(productos_validos)].copy()
@@ -93,7 +84,7 @@ def filtrar_dataset(df: pd.DataFrame, min_ratings_item: int = 5, min_ratings_use
     n_productos_tras_filtro = df_items_filtrados["movieId"].nunique()
     print(f"Productos tras eliminar aquellos con < {min_ratings_item} puntuaciones: {n_productos_tras_filtro}")
 
-    # 3.2. Sobre el dataset obtenido, eliminar usuarios con < 15 puntuaciones
+    # dataset obtenido, eliminar usuarios con < 15 puntuaciones
     conteo_usuarios = df_items_filtrados["userId"].value_counts()
     usuarios_validos = conteo_usuarios[conteo_usuarios >= min_ratings_user].index
     df_filtrado = df_items_filtrados[df_items_filtrados["userId"].isin(usuarios_validos)].reset_index(drop=True)
@@ -107,17 +98,15 @@ def filtrar_dataset(df: pd.DataFrame, min_ratings_item: int = 5, min_ratings_use
 
 
 def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures", mostrar: bool = True) -> None:
-    """
-    Pasos 4, 5 y 6: Genera y guarda las 5 gráficas del análisis exploratorio.
-    """
+   # Genera y guarda las 5 gráficas del análisis exploratorio.
     os.makedirs(figures_dir, exist_ok=True)
     plt.style.use("seaborn-v0_8-whitegrid")
 
-    # --- PASO 4: Histogramas de número de puntuaciones ---
+    # --- Histogramas de número de puntuaciones ---
     ratings_por_usuario = df.groupby("userId")["rating"].count()
     ratings_por_producto = df.groupby("movieId")["rating"].count()
 
-    # 4a. Número de puntuaciones por usuario
+    # Número de puntuaciones por usuario
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.hist(ratings_por_usuario, bins=30, color="#2b5c8f", edgecolor="black", alpha=0.85)
     ax.set_title("Distribución del número de puntuaciones por usuario")
@@ -129,7 +118,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
         plt.show()
     plt.close(fig)
 
-    # 4b. Número de puntuaciones por producto
+    # Número de puntuaciones por producto
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.hist(ratings_por_producto, bins=30, color="#3b8ea5", edgecolor="black", alpha=0.85)
     ax.set_title("Distribución del número de puntuaciones por producto")
@@ -141,11 +130,11 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
         plt.show()
     plt.close(fig)
 
-    # --- PASO 5: Histogramas de media de puntuaciones ---
+    # --- Histogramas de media de puntuaciones ---
     media_por_usuario = df.groupby("userId")["rating"].mean()
     media_por_producto = df.groupby("movieId")["rating"].mean()
 
-    # 5a. Media de puntuaciones por usuario
+    # Media de puntuaciones por usuario
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.hist(media_por_usuario, bins=25, range=(0.5, 5.0), color="#2b5c8f", edgecolor="black", alpha=0.85)
     ax.set_title("Distribución de la media de puntuaciones por usuario")
@@ -157,7 +146,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
         plt.show()
     plt.close(fig)
 
-    # 5b. Media de puntuaciones por producto
+    # Media de puntuaciones por producto
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.hist(media_por_producto, bins=25, range=(0.5, 5.0), color="#3b8ea5", edgecolor="black", alpha=0.85)
     ax.set_title("Distribución de la media de puntuaciones por producto")
@@ -169,7 +158,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
         plt.show()
     plt.close(fig)
 
-    # --- PASO 6: Diagrama de barras de distribución de puntuaciones ---
+    # ---Diagrama de barras de distribución de puntuaciones ---
     escala_completa = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0]
     conteo_ratings = df["rating"].value_counts().reindex(escala_completa, fill_value=0)
 
@@ -199,11 +188,11 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
         plt.show()
     plt.close(fig)
 
-    print(f"\n[Pasos 4-6] Las 5 gráficas exploratorias se han guardado en '{figures_dir}/'.")
+    print(f"\n Las 5 gráficas exploratorias se han guardado en '{figures_dir}/'.")
 
 
 def ejecutar_bloque_eda(seed: int = 42, mostrar_graficas: bool = True) -> pd.DataFrame:
-    """Ejecuta de forma secuencial los pasos 1 a 6 y devuelve el DataFrame filtrado."""
+    """Ejecuta de forma secuencial todos los steps y devuelve el DataFrame filtrado."""
     fijar_semilla(seed)
     df_raw = cargar_y_limpiar_datos()
     df_filtrado = filtrar_dataset(df_raw, min_ratings_item=5, min_ratings_user=15)
