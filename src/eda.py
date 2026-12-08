@@ -94,8 +94,14 @@ def filtrar_dataset(df: pd.DataFrame, min_ratings_item: int = 5, min_ratings_use
     productos_validos = conteo_productos[conteo_productos >= min_ratings_item].index
     df_items_filtrados = df[df["movieId"].isin(productos_validos)].copy()
 
-    n_productos_tras_filtro = df_items_filtrados["movieId"].nunique()
+    n_productos_tras_filtro = df_items_filtrados["movieId"].nunique()    
     print(f"Productos tras eliminar aquellos con < {min_ratings_item} puntuaciones: {n_productos_tras_filtro}")
+    n_usuarios_tras_filtro = df_items_filtrados["userId"].nunique()
+    n_puntuaciones_tras_filtro = len(df_items_filtrados)
+    densidad_tras_filtro = n_puntuaciones_tras_filtro / (n_usuarios_tras_filtro * n_productos_tras_filtro)
+    print(f"  - Usuarios restantes: {n_usuarios_tras_filtro}")
+    print(f"  - Puntuaciones restantes: {n_puntuaciones_tras_filtro}")
+    print(f"  - Densidad: {densidad_tras_filtro:.2%}")
 
     # dataset obtenido, eliminar usuarios con < 15 puntuaciones
     conteo_usuarios = df_items_filtrados["userId"].value_counts()
@@ -126,7 +132,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
     ax.set_xlabel("Número de puntuaciones")
     ax.set_ylabel("Cantidad de usuarios")
     fig.tight_layout()
-    fig.savefig(os.path.join(figures_dir, "paso4_hist_puntuaciones_usuario.png"), dpi=300)
+    fig.savefig(os.path.join(figures_dir, "distribucion_numero_puntuaciones_usuario.png"), dpi=300)
     if mostrar:
         plt.show()
     plt.close(fig)
@@ -138,7 +144,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
     ax.set_xlabel("Número de puntuaciones")
     ax.set_ylabel("Cantidad de productos")
     fig.tight_layout()
-    fig.savefig(os.path.join(figures_dir, "paso4_hist_puntuaciones_producto.png"), dpi=300)
+    fig.savefig(os.path.join(figures_dir, "distribucion_numero_puntuaciones_producto.png"), dpi=300)
     if mostrar:
         plt.show()
     plt.close(fig)
@@ -154,7 +160,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
     ax.set_xlabel("Valor medio de las puntuaciones")
     ax.set_ylabel("Cantidad de usuarios")
     fig.tight_layout()
-    fig.savefig(os.path.join(figures_dir, "paso5_hist_media_usuario.png"), dpi=300)
+    fig.savefig(os.path.join(figures_dir, "distribucion_media_puntuaciones_usuario.png"), dpi=300)
     if mostrar:
         plt.show()
     plt.close(fig)
@@ -166,7 +172,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
     ax.set_xlabel("Valor medio de las puntuaciones")
     ax.set_ylabel("Cantidad de productos")
     fig.tight_layout()
-    fig.savefig(os.path.join(figures_dir, "paso5_hist_media_producto.png"), dpi=300)
+    fig.savefig(os.path.join(figures_dir, "distribucion_media_puntuaciones_producto.png"), dpi=300)
     if mostrar:
         plt.show()
     plt.close(fig)
@@ -196,7 +202,7 @@ def generar_graficas_exploratorias(df: pd.DataFrame, figures_dir: str = "figures
         )
 
     fig.tight_layout()
-    fig.savefig(os.path.join(figures_dir, "paso6_barras_distribucion_puntuaciones.png"), dpi=300)
+    fig.savefig(os.path.join(figures_dir, "distribucion_numero_puntuaciones.png"), dpi=300)
     if mostrar:
         plt.show()
     plt.close(fig)

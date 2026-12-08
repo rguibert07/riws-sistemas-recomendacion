@@ -216,12 +216,14 @@ def buscar_mejores_hiperparametros(
                 "sim_min_support",
             ],
             as_index=False,
-        )["mean_test_mae"]
-        .mean()
-        .sort_values(
-            "mean_test_mae",
-            ascending=True,
         )
+        .agg(
+            mean_test_mae=("mean_test_mae", "mean"),
+            std_entre_folds_externos=("mean_test_mae", "std"),
+            std_interna_media=("std_test_mae", "mean"),
+            rank_medio=("rank_test_mae", "mean"),
+        )
+        .sort_values("mean_test_mae", ascending=True)
         .reset_index(drop=True)
     )
 
@@ -249,6 +251,26 @@ def buscar_mejores_hiperparametros(
 
     mejor_mae_global = float(
         mejor_fila["mean_test_mae"]
+    )
+
+
+    os.makedirs("resultados", exist_ok=True)
+    resultados_completos.to_csv(
+        "resultados/cv_results_completo.csv", index=False
+    )
+    resumen_global.to_csv(
+        "resultados/resumen_grid_search.csv", index=False
+    )
+
+    print("\n=== TOP 5 POR MAE INTERNO MEDIO ===")
+    print(resumen_global.head(5).to_string())
+
+    mejor_rango = resumen_global.sort_values("rank_medio").iloc[0]
+    print(
+        "Mejor por rango medio: "
+        f"k={int(mejor_rango['param_k'])}, "
+        f"min_k={int(mejor_rango['param_min_k'])}, "
+        f"min_support={int(mejor_rango['sim_min_support'])}"
     )
 
     print("\n=== CONFIGURACIÓN GLOBAL ===")
